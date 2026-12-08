@@ -8,6 +8,7 @@ import { loadDemGrid } from '../terrain/demGrid'
 import { createDemTerrainProvider } from '../terrain/demTerrainProvider'
 import { setDem } from '../terrain/demStore'
 import { gradeClass, gradeChunks } from '../analysis/slope'
+import { viewshedCanvas } from '../layers/viewshedImage'
 
 const emit = defineEmits(['ready', 'terrain-ready'])
 const store = useMapStore()
@@ -143,6 +144,60 @@ function renderSlope() {
   }
 }
 
+// 可视域贴地显示、观察点、剖面线
+const toolDs = new Cesium.CustomDataSource('tool')
+function renderTool() {
+  toolDs.entities.removeAll()
+  const vs = store.viewshed
+  if (store.analysis === 'viewshed' && vs.result) {
+    const r = vs.result
+    toolDs.entities.add({
+      rectangle: {
+        coordinates: Cesium.Rectangle.fromDegrees(r.west, r.south, r.east, r.north),
+        material: new Cesium.ImageMaterialProperty({ image: viewshedCanvas(r), transparent: true })
+      }
+    })
+  }
+  if (store.analysis === 'viewshed' && vs.observer) {
+    toolDs.entities.add({
+      position: Cesium.Cartesian3.fromDegrees(...vs.observer),
+      point: {
+        pixelSize: 14,
+        color: Cesium.Color.fromCssColorString('#fab005'),
+        outlineColor: Cesium.Color.fromCssColorString('#212529'),
+        outlineWidth: 2,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      },
+      label: {
+        text: '观察点',
+        font: '14px "Microsoft YaHei", sans-serif',
+        fillColor: Cesium.Color.fromCssColorString('#1f2933'),
+        outlineColor: Cesium.Color.WHITE,
+        outlineWidth: 3,
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        pixelOffset: new Cesium.Cartesian2(0, -20),
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      }
+    })
+  }
+  if (store.analysis === 'profile' && store.profileLine?.length > 1) {
+    toolDs.entities.add({
+      polyline: {
+        positions: Cesium.Cartesian3.fromDegreesArray(store.profileLine.flat()),
+        width: 5,
+        clampToGround: true,
+        material: new Cesium.PolylineOutlineMaterialProperty({
+          color: Cesium.Color.fromCssColorString('#7048e8'),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 1.5
+        })
+      }
+    })
+  }
+}
+
 function renderHover() {
   hoverDs.entities.removeAll()
   for (const p of store.hoverPoint || []) {
@@ -163,6 +218,7 @@ function renderHover() {
 // 路径规划的起点、终点标记，与二维同步
 function renderPlan() {
   planDs.entities.removeAll()
+  if (!store.routesOn) return
   const r = store.plan.result
   const pts = [
     ['起', store.plan.start, r?.start, '#2f9e44'],
@@ -231,6 +287,16 @@ onMounted(async () => {
   })
 
   viewer.screenSpaceEventHandler.setInputAction((click) => {
+    if (store.analysis === 'viewshed') {
+      // 可视域：单击地表选观察点
+      const ray = viewer.camera.getPickRay(click.position)
+      const pos = ray && viewer.scene.globe.pick(ray, viewer.scene)
+      if (pos) {
+        const c = Cesium.Cartographic.fromCartesian(pos)
+        store.runViewshed(Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude))
+      }
+      return
+    }
     const picked = viewer.scene.pick(click.position)
     const id = picked?.id?.properties?.poiId?.getValue()
     store.select(id ?? null)
@@ -239,7 +305,7 @@ onMounted(async () => {
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
 
   renderPoi(store.poi)
-  await Promise.all([trailDs, slopeDs, hoverDs, planDs].map((ds) => viewer.dataSources.add(ds)))
+  await Promise.all([toolDs, trailDs, slopeDs, hoverDs, planDs].map((ds) => viewer.dataSources.add(ds)))
   renderTrails()
   renderSlope()
   emit('ready', viewer)
@@ -260,9 +326,10 @@ watch(() => store.basemap, (key) => viewer && buildBasemap(key))
 watch(() => store.selectedId, (id) => viewer && highlight(id))
 watch(() => store.poi, (fc) => viewer && renderPoi(fc))
 watch(() => [store.trails, store.routesOn, store.selectedTrail, store.activeRoutes], () => viewer && renderTrails())
-watch(() => store.plan, () => viewer && renderPlan())
+watch(() => [store.plan, store.analysis], () => viewer && renderPlan())
 watch(() => [store.routesOn, store.slopeColoring, store.routeResults], () => viewer && renderSlope())
 watch(() => store.hoverPoint, () => viewer && renderHover())
+watch(() => [store.analysis, store.viewshed.result, store.viewshed.observer, store.profileLine], () => viewer && renderTool())
 
 onBeforeUnmount(() => viewer?.destroy())
 

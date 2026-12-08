@@ -59,8 +59,18 @@ const modes = [
       <button
         :class="{ on: store.routesOn }"
         title="对比两条路线的长度、高差、坡度并显示高程剖面；可在面板中选起终点，由后端 pgRouting 推荐最短和平缓路线"
-        @click="store.routesOn = !store.routesOn"
+        @click="store.toggleAnalysis('routes')"
       >路径分析</button>
+      <button
+        :class="{ on: store.analysis === 'viewshed' }"
+        title="在地图上单击选择观察点，计算周围哪些地方看得见"
+        @click="store.toggleAnalysis('viewshed')"
+      >可视域</button>
+      <button
+        :class="{ on: store.analysis === 'profile' }"
+        title="在二维地图上单击画折线、双击结束，查看沿线高程剖面"
+        @click="store.toggleAnalysis('profile')"
+      >剖面</button>
     </div>
     <div class="group">
       <span class="tag">步道</span>

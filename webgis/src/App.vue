@@ -5,6 +5,8 @@ import MapView2D from './components/MapView2D.vue'
 import SceneView3D from './components/SceneView3D.vue'
 import InfoPanel from './components/InfoPanel.vue'
 import RoutePanel from './components/RoutePanel.vue'
+import ViewshedPanel from './components/ViewshedPanel.vue'
+import TerrainProfilePanel from './components/TerrainProfilePanel.vue'
 import { useMapStore } from './stores/map'
 import { setupViewSync } from './sync/viewSync'
 import * as Cesium from 'cesium'
@@ -106,7 +108,9 @@ onBeforeUnmount(() => sync?.destroy())
         <span class="pane-label">三维 Cesium</span>
       </section>
       <InfoPanel />
-      <RoutePanel v-if="store.routesOn" />
+      <RoutePanel v-if="store.analysis === 'routes'" />
+      <ViewshedPanel v-if="store.analysis === 'viewshed'" />
+      <TerrainProfilePanel v-if="store.analysis === 'profile'" />
     </main>
     <footer class="status">
       <span>{{ status }}</span>

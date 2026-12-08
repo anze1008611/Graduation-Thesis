@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
+import { markRaw } from 'vue'
 import { DATA_URL, API_URL } from '../config'
 import { getDem } from '../terrain/demStore'
-import { analyzeRoute } from '../analysis/slope'
+import { analyzeRoute, profile, profileStats } from '../analysis/slope'
+import { viewshed, visiblePoints } from '../analysis/viewshed'
 
 const round6 = (v) => Math.round(v * 1e6) / 1e6
 
@@ -42,8 +44,12 @@ export const useMapStore = defineStore('map', {
     exaggeration: 1,
     /** 步道线（GeoJSON，顶层 routes 字段定义路线由哪些段组成） */
     trails: null,
-    /** 是否显示路径分析（两条路线、剖面图） */
-    routesOn: false,
+    /** 当前分析工具：null / routes 路径对比 / viewshed 可视域 / profile 地形剖面 */
+    analysis: null,
+    /** 可视域：观察点、参数、结果 */
+    viewshed: { observer: null, eye: 1.6, radius: 1500, result: null, points: [], busy: false },
+    /** 地形剖面：用户在二维地图上画的折线 [[lon, lat], ...] */
+    profileLine: null,
     /** 路线按坡度分级着色 */
     slopeColoring: false,
     /** 是否处于步道编辑模式（可拖动折点） */
@@ -60,6 +66,17 @@ export const useMapStore = defineStore('map', {
     plan: { start: null, end: null, picking: null, loading: false, error: '', result: null }
   }),
   getters: {
+    /** 是否显示路径分析（两条路线、剖面图） */
+    routesOn: (state) => state.analysis === 'routes',
+    /** 地形剖面结果，格式与路线结果一致，便于复用剖面图组件 */
+    profileResult(state) {
+      const dem = state.demLoaded && getDem()
+      if (!dem || !state.profileLine || state.profileLine.length < 2) return null
+      const N = dem.meta.geoid_N_m?.mean ?? 0
+      const prof = profile(state.profileLine, (lon, lat) => dem.sample(lon, lat) - N, 5).map((p) => ({ ...p, seg: 'line' }))
+      const stats = profileStats(prof)
+      return { id: 'profile', name: '剖面线', color: '#7048e8', profile: prof, parts: [{ id: 'line', name: '剖面线', stats }], stats }
+    },
     selectedFeature(state) {
       return state.poi?.features.find((f) => f.properties.id === state.selectedId) ?? null
     },
@@ -92,6 +109,36 @@ export const useMapStore = defineStore('map', {
     }
   },
   actions: {
+    /** 切换分析工具（再点一次同一个工具即关闭） */
+    toggleAnalysis(name) {
+      this.analysis = this.analysis === name ? null : name
+      this.hoverPoint = null
+    },
+    /** 以 (lon, lat) 为观察点计算可视域，并判断各景点是否可见 */
+    async runViewshed(lon, lat) {
+      const dem = getDem()
+      if (!dem) return
+      const vs = this.viewshed
+      vs.observer = [lon, lat]
+      vs.busy = true
+      await new Promise((r) => setTimeout(r, 20)) // 先让界面显示“计算中”
+      const N = dem.meta.geoid_N_m?.mean ?? 0
+      const heightAt = (x, y) => dem.sample(x, y) - N
+      const t0 = performance.now()
+      const result = viewshed(heightAt, { lon, lat }, { eye: vs.eye, radius: vs.radius })
+      result.ms = performance.now() - t0
+      vs.result = markRaw(result)
+      vs.points = visiblePoints(
+        heightAt,
+        { lon, lat },
+        (this.poi?.features || []).map((f) => ({ id: f.properties.id, name: f.properties.name, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] })),
+        { eye: vs.eye }
+      ).filter((p) => p.distance > 5)
+      vs.busy = false
+    },
+    clearViewshed() {
+      Object.assign(this.viewshed, { observer: null, result: null, points: [] })
+    },
     async loadTrails() {
       if (this.trails) return
       const res = await fetch(DATA_URL.trails)
@@ -127,7 +174,7 @@ export const useMapStore = defineStore('map', {
         const body = await res.json().catch(() => null)
         if (!res.ok) throw new Error(body?.detail || `后端返回 ${res.status}`)
         this.plan = { ...this.plan, loading: false, result: body }
-        this.routesOn = true
+        this.analysis = 'routes'
       } catch (err) {
         const msg = err instanceof TypeError || /JSON|代理|ECONNREFUSED|502|504/.test(err.message)
           ? '连不上后端服务，请先启动 server（见 server/README.md）'

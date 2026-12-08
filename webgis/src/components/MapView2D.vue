@@ -9,6 +9,9 @@ import XYZ from 'ol/source/XYZ'
 import GeoJSON from 'ol/format/GeoJSON'
 import Translate from 'ol/interaction/Translate'
 import Modify from 'ol/interaction/Modify'
+import Draw from 'ol/interaction/Draw'
+import ImageLayer from 'ol/layer/Image'
+import ImageStatic from 'ol/source/ImageStatic'
 import Feature from 'ol/Feature'
 import Point from 'ol/geom/Point'
 import MultiPoint from 'ol/geom/MultiPoint'
@@ -20,6 +23,7 @@ import { useMapStore } from '../stores/map'
 import { BASEMAPS, expandUrls } from '../layers/basemaps'
 import { PARK } from '../config'
 import { gradeClass, gradeChunks } from '../analysis/slope'
+import { viewshedCanvas } from '../layers/viewshedImage'
 
 const emit = defineEmits(['ready'])
 const store = useMapStore()
@@ -126,6 +130,55 @@ function buildSlopeFeatures() {
   }
 }
 
+// ---------- 可视域 ----------
+const viewshedLayer = new ImageLayer({ zIndex: 5, opacity: 1 })
+function buildViewshed() {
+  const r = store.analysis === 'viewshed' && store.viewshed.result
+  viewshedLayer.setSource(
+    r
+      ? new ImageStatic({
+          url: viewshedCanvas(r).toDataURL(),
+          imageExtent: [r.west, r.south, r.east, r.north],
+          projection: 'EPSG:4326',
+          interpolate: false
+        })
+      : null
+  )
+}
+
+// 观察点、剖面线等分析要素
+const toolSource = new VectorSource()
+const toolLayer = new VectorLayer({ source: toolSource, zIndex: 12 })
+function buildTool() {
+  toolSource.clear()
+  const vs = store.viewshed
+  if (store.analysis === 'viewshed' && vs.observer) {
+    const f = new Feature(new Point(fromLonLat(vs.observer)))
+    f.setStyle(
+      new Style({
+        image: new Circle({ radius: 8, fill: new Fill({ color: '#fab005' }), stroke: new Stroke({ color: '#212529', width: 2 }) }),
+        text: new Text({
+          text: '观察点', offsetY: -18, font: '13px "Microsoft YaHei", sans-serif',
+          fill: new Fill({ color: '#1f2933' }), stroke: new Stroke({ color: '#fff', width: 3 })
+        })
+      })
+    )
+    toolSource.addFeature(f)
+  }
+  if (store.analysis === 'profile' && store.profileLine?.length > 1) {
+    const f = new Feature(new LineString(store.profileLine.map((c) => fromLonLat(c))))
+    f.setStyle([
+      new Style({ stroke: new Stroke({ color: '#fff', width: 6 }) }),
+      new Style({ stroke: new Stroke({ color: '#7048e8', width: 3 }) }),
+      new Style({
+        image: new Circle({ radius: 4, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#7048e8', width: 2 }) }),
+        geometry: (feat) => new MultiPoint(feat.getGeometry().getCoordinates())
+      })
+    ])
+    toolSource.addFeature(f)
+  }
+}
+
 // 剖面图悬停位置的标记
 const hoverSource = new VectorSource()
 const hoverLayer = new VectorLayer({ source: hoverSource, zIndex: 11 })
@@ -134,6 +187,7 @@ const planSource = new VectorSource()
 const planLayer = new VectorLayer({ source: planSource, zIndex: 12 })
 function buildPlanMarkers() {
   planSource.clear()
+  if (!store.routesOn) return
   const r = store.plan.result
   const pts = [
     ['起', store.plan.start, r?.start, '#2f9e44'],
@@ -169,7 +223,7 @@ function buildHover() {
 onMounted(() => {
   map = new Map({
     target: el.value,
-    layers: [trailLayer, slopeLayer, poiLayer, hoverLayer, planLayer],
+    layers: [viewshedLayer, trailLayer, slopeLayer, poiLayer, toolLayer, hoverLayer, planLayer],
     controls: defaultControls().extend([new ScaleLine()]),
     view: new View({ center: fromLonLat(PARK.center), zoom: PARK.zoom, maxZoom: 20 })
   })
@@ -200,11 +254,36 @@ onMounted(() => {
   map.addInteraction(modify)
   watch(() => store.trailEditing, (on) => modify.setActive(on))
 
+  // 地形剖面：单击加点、双击结束，结束后写入 store
+  const draw = new Draw({
+    type: 'LineString',
+    style: new Style({
+      stroke: new Stroke({ color: '#7048e8', width: 3, lineDash: [6, 4] }),
+      image: new Circle({ radius: 5, fill: new Fill({ color: '#7048e8' }), stroke: new Stroke({ color: '#fff', width: 2 }) })
+    })
+  })
+  draw.setActive(store.analysis === 'profile')
+  draw.on('drawstart', () => (store.profileLine = null))
+  draw.on('drawend', (evt) => {
+    store.profileLine = evt.feature.getGeometry().getCoordinates().map((c) => {
+      const [lon, lat] = toLonLat(c)
+      return [Math.round(lon * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6]
+    })
+  })
+  map.addInteraction(draw)
+  watch(() => store.analysis, (a) => { draw.setActive(a === 'profile'); if (a !== 'profile') draw.abortDrawing() })
+
   map.on('singleclick', (evt) => {
-    if (store.plan.picking) {
+    if (store.analysis === 'routes' && store.plan.picking) {
       // 路径规划：单击设起点 / 终点，后端会吸附到最近的路口
       const [lon, lat] = toLonLat(evt.coordinate)
       store.setPlanPoint(lon, lat)
+      return
+    }
+    if (store.analysis === 'profile') return
+    if (store.analysis === 'viewshed') {
+      const [lon, lat] = toLonLat(evt.coordinate)
+      store.runViewshed(lon, lat)
       return
     }
     const f = map.forEachFeatureAtPixel(evt.pixel, (feat) => feat, { layerFilter: (l) => l === poiLayer })
@@ -226,7 +305,7 @@ onMounted(() => {
       return
     }
     const hit = map.hasFeatureAtPixel(evt.pixel, { layerFilter: (l) => l === poiLayer || l === trailLayer, hitTolerance: 4 })
-    map.getTargetElement().style.cursor = hit ? 'pointer' : ''
+    map.getTargetElement().style.cursor = store.analysis === 'viewshed' || store.analysis === 'profile' ? 'crosshair' : hit ? 'pointer' : ''
   })
 
   map.getViewport().addEventListener('pointerleave', () => (store.cursor = null))
@@ -257,7 +336,7 @@ watch(
   { immediate: true }
 )
 watch(() => [store.routesOn, store.selectedTrail, store.trailEditing, store.activeRoutes], () => trailLayer.changed())
-watch(() => store.plan, buildPlanMarkers)
+watch(() => [store.plan, store.analysis], buildPlanMarkers)
 watch(
   () => [store.routesOn, store.slopeColoring, store.routeResults],
   () => {
@@ -267,6 +346,8 @@ watch(
   { immediate: true }
 )
 watch(() => store.hoverPoint, buildHover)
+watch(() => [store.analysis, store.viewshed.result], buildViewshed)
+watch(() => [store.analysis, store.viewshed.observer, store.profileLine], buildTool)
 
 // 打开路径分析时把两条路线缩放到视野内，左侧留出分析面板的位置
 watch(

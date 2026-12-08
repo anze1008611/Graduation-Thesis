@@ -63,7 +63,7 @@ const summary = computed(() => {
     <header>
       <strong>{{ plan.result ? '路径规划结果' : '顾及坡度的路径分析' }}</strong>
       <label><input v-model="store.slopeColoring" type="checkbox" /> 按坡度着色</label>
-      <button title="关闭" @click="store.routesOn = false">×</button>
+      <button title="关闭" @click="store.analysis = null">×</button>
     </header>
     <section class="plan">
       <span class="tag">路径规划</span>
