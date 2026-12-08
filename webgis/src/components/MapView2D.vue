@@ -7,7 +7,7 @@ import VectorLayer from 'ol/layer/Vector'
 import VectorSource from 'ol/source/Vector'
 import XYZ from 'ol/source/XYZ'
 import GeoJSON from 'ol/format/GeoJSON'
-import { fromLonLat } from 'ol/proj'
+import { fromLonLat, toLonLat } from 'ol/proj'
 import { defaults as defaultControls, ScaleLine } from 'ol/control'
 import { Style, Circle, Fill, Stroke, Text } from 'ol/style'
 import { useMapStore } from '../stores/map'
@@ -34,6 +34,8 @@ function buildBasemap(key) {
       }),
       zIndex: i
     })
+    layer.getSource().on('tileloaderror', () => store.tileErrors++)
+    layer.getSource().on('tileloadend', () => (store.tileErrors = 0))
     baseGroup.push(layer)
     map.addLayer(layer)
   })
@@ -74,9 +76,11 @@ onMounted(() => {
     store.select(f ? f.get('id') : null)
   })
   map.on('pointermove', (evt) => {
+    store.cursor = toLonLat(evt.coordinate)
     map.getTargetElement().style.cursor = map.hasFeatureAtPixel(evt.pixel, { layerFilter: (l) => l === poiLayer }) ? 'pointer' : ''
   })
 
+  map.getViewport().addEventListener('pointerleave', () => (store.cursor = null))
   emit('ready', map)
 })
 

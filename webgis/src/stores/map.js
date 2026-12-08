@@ -14,7 +14,11 @@ export const useMapStore = defineStore('map', {
     /** 当前选中要素 id，二三维共享 */
     selectedId: null,
     /** 最近一次同步后的视图状态，供状态栏显示 */
-    viewState: null
+    viewState: null,
+    /** 鼠标在二维地图上的经纬度，用于读取坐标 */
+    cursor: null,
+    /** 底图瓦片加载失败次数（用于提示网络/代理问题） */
+    tileErrors: 0
   }),
   getters: {
     selectedFeature(state) {

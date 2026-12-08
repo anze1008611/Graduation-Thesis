@@ -31,7 +31,8 @@ const modes = [
         @click="store.basemap = key"
       >{{ cfg.label }}</button>
     </div>
-    <span v-if="!USING_TDT" class="hint" title="在 webgis/.env.local 中填写 VITE_TDT_KEY">未配置天地图 Key，暂用 OSM / Esri 底图</span>
+    <span v-if="store.tileErrors >= 8" class="hint warn">底图加载失败：天地图会拒绝境外 IP，请关闭代理或让 tianditu.gov.cn 走直连</span>
+    <span v-else-if="!USING_TDT" class="hint" title="在 webgis/.env.local 中填写 VITE_TDT_KEY">未配置天地图 Key，暂用 OSM / Esri 底图</span>
   </header>
 </template>
 
@@ -50,4 +51,5 @@ button {
 }
 button.on { background: #fff; color: #1d3c34; border-color: #fff; }
 .hint { margin-left: auto; font-size: 12px; color: #ffd8a8; }
+.hint.warn { color: #ffc9c9; font-weight: 600; }
 </style>

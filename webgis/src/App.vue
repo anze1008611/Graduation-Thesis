@@ -78,7 +78,10 @@ onBeforeUnmount(() => sync?.destroy())
       </section>
       <InfoPanel />
     </main>
-    <footer class="status">{{ status }}</footer>
+    <footer class="status">
+      <span>{{ status }}</span>
+      <span v-if="store.cursor" class="cursor">鼠标 {{ store.cursor[0].toFixed(6) }}, {{ store.cursor[1].toFixed(6) }}</span>
+    </footer>
   </div>
 </template>
 
@@ -92,6 +95,7 @@ onBeforeUnmount(() => sync?.destroy())
   background: rgba(29, 60, 52, .82); color: #fff;
 }
 .status {
+  display: flex; justify-content: space-between;
   height: 26px; line-height: 26px; padding: 0 12px;
   font-size: 12px; color: #495057; background: #f8f9fa; border-top: 1px solid #dee2e6;
   font-variant-numeric: tabular-nums;
