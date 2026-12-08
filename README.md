@@ -39,6 +39,7 @@ Graduation-Thesis/
 ├── webgis/                     # 系统前端（Vue3 + OpenLayers + Cesium），说明见 webgis/README.md
 │                               #   步道线 webgis/public/data/trails.geojson
 ├── server/                     # 后端（PostGIS + pgRouting + FastAPI），说明见 server/README.md
+├── CLAUDE.md                   # 多会话协作约定（根目录 README 由专门会话维护）
 ├── data/                       # 数据处理脚本（DEM → 前端地形格网），说明见 data/README.md
 ├── 论文/                       # 毕业论文正文（Markdown 分章），说明见 论文/README.md
 ├── 展示/                       # 单文件三维地形展示页：Windows 下双击“双击打开.bat”
@@ -79,8 +80,9 @@ GeoServer 图层发布、数据管理等后端功能后续也放在 `server/` �
 - [x] 在天地图影像上核对步道线并修改（2026-12-08）
 - [ ] 寒假实地：走一趟天梯和缓坡步道并计时，与 Tobler 估计用时对比
 - [x] 后端 pgRouting 路径规划流程：路网构建脚本、FastAPI 接口、前端选起终点（`server/README.md`）
+- [x] 可视域分析（视线法，含地球曲率与折光改正）和地形剖面工具（`webgis/README.md`）
 - [ ] 全园路网采集后替换 `trails.geojson`，重新运行 `server/scripts/load_network.py`，检验“最短”与“平缓”两种模式的差别
-- [ ] 写论文前核对《公园设计规范》GB 51192 中园路纵坡 8%、18% 的条文原文
+- [ ] 核对第 5 章新增参考文献 [39]–[43]，其中 [39] 是《公园设计规范》GB 51192 中园路纵坡 8%、18% 的条文原文（详见 `论文/README.md`）
 
 ## 说明
 
