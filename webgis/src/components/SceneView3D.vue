@@ -94,9 +94,10 @@ function renderPoi(fc) {
 const trailDs = new Cesium.CustomDataSource('trails')
 const slopeDs = new Cesium.CustomDataSource('slope')
 const hoverDs = new Cesium.CustomDataSource('hover')
+const planDs = new Cesium.CustomDataSource('plan')
 
 function routeColorOf(id) {
-  const r = store.trails?.routes?.find((x) => x.segments.some((s) => s.replace(/^-/, '') === id))
+  const r = store.activeRoutes.find((x) => x.segments.some((s) => s.replace(/^-/, '') === id))
   return r?.color
 }
 
@@ -159,6 +160,38 @@ function renderHover() {
   }
 }
 
+// 路径规划的起点、终点标记，与二维同步
+function renderPlan() {
+  planDs.entities.removeAll()
+  const r = store.plan.result
+  const pts = [
+    ['起', store.plan.start, r?.start, '#2f9e44'],
+    ['终', store.plan.end, r?.end, '#c92a2a']
+  ]
+  for (const [label, clicked, snapped, color] of pts) {
+    if (!clicked) continue
+    const at = snapped ? [snapped.lon, snapped.lat] : clicked
+    planDs.entities.add({
+      position: Cesium.Cartesian3.fromDegrees(at[0], at[1]),
+      point: {
+        pixelSize: 20,
+        color: Cesium.Color.fromCssColorString(color),
+        outlineColor: Cesium.Color.WHITE,
+        outlineWidth: 2,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      },
+      label: {
+        text: label,
+        font: 'bold 12px "Microsoft YaHei", sans-serif',
+        fillColor: Cesium.Color.WHITE,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      }
+    })
+  }
+}
+
 function highlight(selectedId) {
   entityById.forEach((entity, id) => {
     const on = id === selectedId
@@ -206,7 +239,7 @@ onMounted(async () => {
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
 
   renderPoi(store.poi)
-  await Promise.all([trailDs, slopeDs, hoverDs].map((ds) => viewer.dataSources.add(ds)))
+  await Promise.all([trailDs, slopeDs, hoverDs, planDs].map((ds) => viewer.dataSources.add(ds)))
   renderTrails()
   renderSlope()
   emit('ready', viewer)
@@ -226,7 +259,8 @@ watch(
 watch(() => store.basemap, (key) => viewer && buildBasemap(key))
 watch(() => store.selectedId, (id) => viewer && highlight(id))
 watch(() => store.poi, (fc) => viewer && renderPoi(fc))
-watch(() => [store.trails, store.routesOn, store.selectedTrail], () => viewer && renderTrails())
+watch(() => [store.trails, store.routesOn, store.selectedTrail, store.activeRoutes], () => viewer && renderTrails())
+watch(() => store.plan, () => viewer && renderPlan())
 watch(() => [store.routesOn, store.slopeColoring, store.routeResults], () => viewer && renderSlope())
 watch(() => store.hoverPoint, () => viewer && renderHover())
 

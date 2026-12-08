@@ -1,0 +1,19 @@
+# PostgreSQL 16 + PostGIS 3.5 + pgRouting 3.7（官方 pgrouting/pgrouting 镜像）
+# 启动：docker compose up -d      停止：docker compose down（数据保留在 park-db-data 卷中）
+services:
+  db:
+    image: pgrouting/pgrouting:16-3.5-3.7.3
+    container_name: park-db
+    environment:
+      POSTGRES_USER: park
+      POSTGRES_PASSWORD: park
+      POSTGRES_DB: park
+    ports:
+      # 本机已装 PostgreSQL 占用了 5432 时，改成 "5433:5432"，并设置 PARK_DB_DSN 的端口为 5433
+      - "5432:5432"
+    volumes:
+      - park-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  park-db-data:

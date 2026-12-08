@@ -8,8 +8,10 @@ Vue3 + Vite + OpenLayers + CesiumJS。当前是项目骨架，已实现：
 - **底图切换**：矢量 / 影像。配置天地图 Key 后用天地图，否则暂用 OSM / Esri 影像
 - **地形**：默认加载本地 Copernicus 30 m DEM（`public/terrain/`，由 `data/scripts/make_terrain_grid.py` 生成），可放大 1–3 倍；也可配置 Cesium ion 全球地形或自建 quantized-mesh 地形服务
 - **高程查询**：属性面板显示景点处的 DEM 高程
-- **顾及坡度的路径分析**：顶栏“路径对比”，对比“天梯直上”和“缓坡步道”两条路线的长度、高差、累计爬升、平均/最大坡度、陡坡长度和估计用时；
+- **顾及坡度的路径分析**：顶栏“路径分析”，默认对比“天梯直上”和“缓坡步道”两条路线的长度、高差、累计爬升、平均/最大坡度、陡坡长度和估计用时；
   二三维同时显示两条路线（可按坡度分级着色），配高程剖面图，鼠标在剖面上移动时两个视图同步标出位置
+- **路径规划（pgRouting）**：在路径分析面板点“选起点”“选终点”，再在二维地图上单击，由后端 pgRouting 推荐“最短路线”和“平缓路线”，
+  结果沿用上面的路线显示、剖面图和对比表，二三维同时标出起点、终点。需要先启动后端，见 `../server/README.md`
 - **步道编辑**：顶栏“编辑步道”，在二维地图上拖动折点修改步道走向，统计和剖面实时更新，“导出”下载 `trails.geojson`
 
 ## 运行
@@ -24,6 +26,9 @@ npm test         # 单元测试（二三维比例换算、DEM 插值、坡度统
 npm run build    # 打包到 dist/，可直接用 Nginx 发布
 ```
 
+路径规划需要后端：按 `../server/README.md` 启动数据库和 FastAPI（端口 8000），开发服务器会把 `/api` 代理过去。
+不启动后端时其余功能照常可用。
+
 ## 配置
 
 复制 `.env.example` 为 `.env.local`，按需填写：
@@ -33,6 +38,7 @@ npm run build    # 打包到 dist/，可直接用 Nginx 发布
 | `VITE_TDT_KEY` | 天地图浏览器端 Key，填写后底图换成天地图矢量/影像及注记 |
 | `VITE_CESIUM_ION_TOKEN` | Cesium ion Token，填写后加载 Cesium World Terrain |
 | `VITE_TERRAIN_URL` | 自建地形服务地址（优先级最高），如 `/terrain/` |
+| `VITE_API_URL` | 后端接口地址，默认 `/api`（开发时代理到 `server/` 的 FastAPI） |
 
 `.env.local` 已在 `.gitignore` 中，Key 不会提交到仓库。
 

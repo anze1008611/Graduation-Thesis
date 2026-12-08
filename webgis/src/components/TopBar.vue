@@ -58,9 +58,9 @@ const modes = [
       <span class="tag">分析</span>
       <button
         :class="{ on: store.routesOn }"
-        title="对比“天梯直上”和“缓坡步道”两条路线的长度、高差、坡度，显示高程剖面"
+        title="对比两条路线的长度、高差、坡度并显示高程剖面；可在面板中选起终点，由后端 pgRouting 推荐最短和平缓路线"
         @click="store.routesOn = !store.routesOn"
-      >路径对比</button>
+      >路径分析</button>
     </div>
     <div class="group">
       <span class="tag">步道</span>

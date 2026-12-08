@@ -14,6 +14,8 @@ const env = import.meta.env
 export const TDT_KEY = env.VITE_TDT_KEY || ''
 export const CESIUM_ION_TOKEN = env.VITE_CESIUM_ION_TOKEN || ''
 export const TERRAIN_URL = env.VITE_TERRAIN_URL || ''
+// 后端接口地址。开发时 Vite 把 /api 代理到 http://127.0.0.1:8000（server/ 的 FastAPI）
+export const API_URL = env.VITE_API_URL || '/api'
 
 export const DATA_URL = {
   poi: `${env.BASE_URL}data/poi.geojson`,

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { DATA_URL } from '../config'
+import { DATA_URL, API_URL } from '../config'
 import { getDem } from '../terrain/demStore'
 import { analyzeRoute } from '../analysis/slope'
 
@@ -50,8 +50,14 @@ export const useMapStore = defineStore('map', {
     trailEditing: false,
     /** 当前选中的步道段 id */
     selectedTrail: null,
-    /** 剖面图上鼠标所指的位置 { lon, lat, h, route }，二三维显示标记 */
-    hoverPoint: null
+    /** 剖面图上鼠标所指的位置 [{ lon, lat, color }]（每条路线一个），二三维显示标记 */
+    hoverPoint: null,
+    /**
+     * 路径规划（后端 pgRouting）：
+     * picking 为 'start' / 'end' 时，下一次在二维地图上单击设为起点 / 终点；
+     * result 为 /api/route 的返回（起终点吸附到的路口、最短与平缓两条路线）。
+     */
+    plan: { start: null, end: null, picking: null, loading: false, error: '', result: null }
   }),
   getters: {
     selectedFeature(state) {
@@ -61,13 +67,17 @@ export const useMapStore = defineStore('map', {
      * 两条路线的坡度分析结果。高程用 DEM 椭球高减大地水准面差距，近似为海拔。
      * 路线的 segments 里写 "-id" 表示该段反向通行。
      */
+    /** 当前显示的路线定义：有规划结果时用规划结果，否则用 trails.geojson 里的两条对比路线 */
+    activeRoutes(state) {
+      return state.plan.result?.routes ?? state.trails?.routes ?? []
+    },
     routeResults(state) {
       const dem = state.demLoaded && getDem()
       if (!dem || !state.trails) return []
       const N = dem.meta.geoid_N_m?.mean ?? 0
       const heightAt = (lon, lat) => dem.sample(lon, lat) - N
       const byId = new Map(state.trails.features.map((f) => [f.properties.id, f]))
-      return (state.trails.routes || []).map((route) => {
+      return this.activeRoutes.map((route) => {
         const segments = route.segments
           .map((ref) => {
             const reverse = ref.startsWith('-')
@@ -98,6 +108,36 @@ export const useMapStore = defineStore('map', {
             : f
         )
       }
+    },
+    /** 路径规划：记录起点或终点（由二维地图单击调用） */
+    setPlanPoint(lon, lat) {
+      const which = this.plan.picking
+      if (!which) return
+      this.plan = { ...this.plan, [which]: [round6(lon), round6(lat)], picking: which === 'start' && !this.plan.end ? 'end' : null }
+      if (this.plan.start && this.plan.end) this.planRoute()
+    },
+    /** 请求后端 pgRouting 求最短路线和平缓路线 */
+    async planRoute() {
+      const { start, end } = this.plan
+      if (!start || !end) return
+      this.plan = { ...this.plan, loading: true, error: '' }
+      try {
+        const q = new URLSearchParams({ start: start.join(','), end: end.join(',') })
+        const res = await fetch(`${API_URL}/route?${q}`)
+        const body = await res.json().catch(() => null)
+        if (!res.ok) throw new Error(body?.detail || `后端返回 ${res.status}`)
+        this.plan = { ...this.plan, loading: false, result: body }
+        this.routesOn = true
+      } catch (err) {
+        const msg = err instanceof TypeError || /JSON|代理|ECONNREFUSED|502|504/.test(err.message)
+          ? '连不上后端服务，请先启动 server（见 server/README.md）'
+          : err.message
+        this.plan = { ...this.plan, loading: false, error: msg, result: null }
+      }
+    },
+    /** 清除规划，恢复 trails.geojson 里的两条对比路线 */
+    clearPlan() {
+      this.plan = { start: null, end: null, picking: null, loading: false, error: '', result: null }
     },
     exportTrails() {
       download(this.trails, 'trails.geojson')

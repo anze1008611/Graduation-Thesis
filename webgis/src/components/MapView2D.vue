@@ -72,7 +72,7 @@ const poiLayer = new VectorLayer({ source: poiSource, style: poiStyle, zIndex: 1
 // ---------- 步道与路径分析 ----------
 /** 步道段 id → 所属路线颜色 */
 function routeColorOf(id) {
-  const r = store.trails?.routes?.find((x) => x.segments.some((s) => s.replace(/^-/, '') === id))
+  const r = store.activeRoutes.find((x) => x.segments.some((s) => s.replace(/^-/, '') === id))
   return r?.color
 }
 
@@ -129,6 +129,30 @@ function buildSlopeFeatures() {
 // 剖面图悬停位置的标记
 const hoverSource = new VectorSource()
 const hoverLayer = new VectorLayer({ source: hoverSource, zIndex: 11 })
+// 路径规划的起点、终点标记（“起”“终”）
+const planSource = new VectorSource()
+const planLayer = new VectorLayer({ source: planSource, zIndex: 12 })
+function buildPlanMarkers() {
+  planSource.clear()
+  const r = store.plan.result
+  const pts = [
+    ['起', store.plan.start, r?.start, '#2f9e44'],
+    ['终', store.plan.end, r?.end, '#c92a2a']
+  ]
+  for (const [label, clicked, snapped, color] of pts) {
+    if (!clicked) continue
+    const at = snapped ? [snapped.lon, snapped.lat] : clicked
+    const f = new Feature(new Point(fromLonLat(at)))
+    f.setStyle(
+      new Style({
+        image: new Circle({ radius: 11, fill: new Fill({ color }), stroke: new Stroke({ color: '#fff', width: 2 }) }),
+        text: new Text({ text: label, font: 'bold 12px "Microsoft YaHei", sans-serif', fill: new Fill({ color: '#fff' }) })
+      })
+    )
+    planSource.addFeature(f)
+  }
+}
+
 function buildHover() {
   hoverSource.clear()
   for (const p of store.hoverPoint || []) {
@@ -145,7 +169,7 @@ function buildHover() {
 onMounted(() => {
   map = new Map({
     target: el.value,
-    layers: [trailLayer, slopeLayer, poiLayer, hoverLayer],
+    layers: [trailLayer, slopeLayer, poiLayer, hoverLayer, planLayer],
     controls: defaultControls().extend([new ScaleLine()]),
     view: new View({ center: fromLonLat(PARK.center), zoom: PARK.zoom, maxZoom: 20 })
   })
@@ -177,6 +201,12 @@ onMounted(() => {
   watch(() => store.trailEditing, (on) => modify.setActive(on))
 
   map.on('singleclick', (evt) => {
+    if (store.plan.picking) {
+      // 路径规划：单击设起点 / 终点，后端会吸附到最近的路口
+      const [lon, lat] = toLonLat(evt.coordinate)
+      store.setPlanPoint(lon, lat)
+      return
+    }
     const f = map.forEachFeatureAtPixel(evt.pixel, (feat) => feat, { layerFilter: (l) => l === poiLayer })
     store.select(f ? f.get('id') : null)
     const t = f ? null : map.forEachFeatureAtPixel(evt.pixel, (feat) => feat, { layerFilter: (l) => l === trailLayer, hitTolerance: 4 })
@@ -191,6 +221,10 @@ onMounted(() => {
   })
   map.on('pointermove', (evt) => {
     store.cursor = toLonLat(evt.coordinate)
+    if (store.plan.picking) {
+      map.getTargetElement().style.cursor = 'crosshair'
+      return
+    }
     const hit = map.hasFeatureAtPixel(evt.pixel, { layerFilter: (l) => l === poiLayer || l === trailLayer, hitTolerance: 4 })
     map.getTargetElement().style.cursor = hit ? 'pointer' : ''
   })
@@ -222,7 +256,8 @@ watch(
   },
   { immediate: true }
 )
-watch(() => [store.routesOn, store.selectedTrail, store.trailEditing], () => trailLayer.changed())
+watch(() => [store.routesOn, store.selectedTrail, store.trailEditing, store.activeRoutes], () => trailLayer.changed())
+watch(() => store.plan, buildPlanMarkers)
 watch(
   () => [store.routesOn, store.slopeColoring, store.routeResults],
   () => {
