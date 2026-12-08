@@ -4,6 +4,7 @@ import TopBar from './components/TopBar.vue'
 import MapView2D from './components/MapView2D.vue'
 import SceneView3D from './components/SceneView3D.vue'
 import InfoPanel from './components/InfoPanel.vue'
+import RoutePanel from './components/RoutePanel.vue'
 import { useMapStore } from './stores/map'
 import { setupViewSync } from './sync/viewSync'
 import * as Cesium from 'cesium'
@@ -13,6 +14,7 @@ import { getDem } from './terrain/demStore'
 
 const store = useMapStore()
 store.loadPoi().catch((err) => console.error(err))
+store.loadTrails().catch((err) => console.error(err))
 
 let map = null
 let viewer = null
@@ -104,6 +106,7 @@ onBeforeUnmount(() => sync?.destroy())
         <span class="pane-label">三维 Cesium</span>
       </section>
       <InfoPanel />
+      <RoutePanel v-if="store.routesOn" />
     </main>
     <footer class="status">
       <span>{{ status }}</span>

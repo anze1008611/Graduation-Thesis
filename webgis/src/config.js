@@ -17,6 +17,7 @@ export const TERRAIN_URL = env.VITE_TERRAIN_URL || ''
 
 export const DATA_URL = {
   poi: `${env.BASE_URL}data/poi.geojson`,
+  trails: `${env.BASE_URL}data/trails.geojson`,
   // 本地 DEM 格网（data/scripts/make_terrain_grid.py 生成）
   terrain: `${env.BASE_URL}terrain/`
 }

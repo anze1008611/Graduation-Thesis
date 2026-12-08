@@ -8,12 +8,18 @@ import VectorSource from 'ol/source/Vector'
 import XYZ from 'ol/source/XYZ'
 import GeoJSON from 'ol/format/GeoJSON'
 import Translate from 'ol/interaction/Translate'
+import Modify from 'ol/interaction/Modify'
+import Feature from 'ol/Feature'
+import Point from 'ol/geom/Point'
+import MultiPoint from 'ol/geom/MultiPoint'
+import LineString from 'ol/geom/LineString'
 import { fromLonLat, toLonLat } from 'ol/proj'
 import { defaults as defaultControls, ScaleLine } from 'ol/control'
 import { Style, Circle, Fill, Stroke, Text } from 'ol/style'
 import { useMapStore } from '../stores/map'
 import { BASEMAPS, expandUrls } from '../layers/basemaps'
 import { PARK } from '../config'
+import { gradeClass, gradeChunks } from '../analysis/slope'
 
 const emit = defineEmits(['ready'])
 const store = useMapStore()
@@ -63,10 +69,83 @@ function poiStyle(feature) {
 const poiSource = new VectorSource()
 const poiLayer = new VectorLayer({ source: poiSource, style: poiStyle, zIndex: 10 })
 
+// ---------- 步道与路径分析 ----------
+/** 步道段 id → 所属路线颜色 */
+function routeColorOf(id) {
+  const r = store.trails?.routes?.find((x) => x.segments.some((s) => s.replace(/^-/, '') === id))
+  return r?.color
+}
+
+function trailStyle(feature) {
+  const id = feature.get('id')
+  const selected = id === store.selectedTrail
+  const color = (store.routesOn && routeColorOf(id)) || '#a0522d'
+  const width = store.routesOn ? (selected ? 7 : 5) : selected ? 5 : 3
+  const styles = [
+    new Style({ stroke: new Stroke({ color: '#fff', width: width + 3 }) }),
+    new Style({
+      stroke: new Stroke({ color, width, lineDash: store.routesOn && !routeColorOf(id) ? [6, 6] : undefined }),
+      text: new Text({
+        text: feature.get('name'),
+        placement: 'line',
+        font: '12px "Microsoft YaHei", sans-serif',
+        fill: new Fill({ color: '#1f2933' }),
+        stroke: new Stroke({ color: '#fff', width: 3 }),
+        offsetY: -10
+      })
+    })
+  ]
+  if (store.trailEditing) {
+    // 编辑时显示折点
+    styles.push(
+      new Style({
+        image: new Circle({ radius: 4, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color, width: 2 }) }),
+        geometry: (f) => new MultiPoint(f.getGeometry().getCoordinates())
+      })
+    )
+  }
+  return styles
+}
+
+const trailSource = new VectorSource()
+const trailLayer = new VectorLayer({ source: trailSource, style: trailStyle, zIndex: 8 })
+
+// 按坡度分段着色：每段剖面按约 30 m 切成小段，用平均坡度着色（盖在路线上方）
+const slopeSource = new VectorSource()
+const slopeLayer = new VectorLayer({ source: slopeSource, zIndex: 9, visible: false })
+function buildSlopeFeatures() {
+  slopeSource.clear()
+  if (!store.routesOn || !store.slopeColoring) return
+  for (const r of store.routeResults) {
+    for (const c of gradeChunks(r.profile)) {
+      const coords = r.profile.slice(c.i, c.j + 1).map((p) => fromLonLat([p.lon, p.lat]))
+      const f = new Feature(new LineString(coords))
+      f.setStyle(new Style({ stroke: new Stroke({ color: gradeClass(c.grade).color, width: 5 }) }))
+      slopeSource.addFeature(f)
+    }
+  }
+}
+
+// 剖面图悬停位置的标记
+const hoverSource = new VectorSource()
+const hoverLayer = new VectorLayer({ source: hoverSource, zIndex: 11 })
+function buildHover() {
+  hoverSource.clear()
+  for (const p of store.hoverPoint || []) {
+    const f = new Feature(new Point(fromLonLat([p.lon, p.lat])))
+    f.setStyle(
+      new Style({
+        image: new Circle({ radius: 7, fill: new Fill({ color: p.color }), stroke: new Stroke({ color: '#fff', width: 3 }) })
+      })
+    )
+    hoverSource.addFeature(f)
+  }
+}
+
 onMounted(() => {
   map = new Map({
     target: el.value,
-    layers: [poiLayer],
+    layers: [trailLayer, slopeLayer, poiLayer, hoverLayer],
     controls: defaultControls().extend([new ScaleLine()]),
     view: new View({ center: fromLonLat(PARK.center), zoom: PARK.zoom, maxZoom: 20 })
   })
@@ -85,10 +164,24 @@ onMounted(() => {
   map.addInteraction(translate)
   watch(() => store.editing, (on) => translate.setActive(on))
 
+  // 步道编辑：拖动折点改走向，在线上拖动可新增折点，Alt+单击删除折点
+  const modify = new Modify({ source: trailSource })
+  modify.setActive(store.trailEditing)
+  modify.on('modifyend', (evt) => {
+    evt.features.forEach((f) => {
+      store.setTrailCoords(f.get('id'), f.getGeometry().getCoordinates().map((c) => toLonLat(c)))
+      store.selectedTrail = f.get('id')
+    })
+  })
+  map.addInteraction(modify)
+  watch(() => store.trailEditing, (on) => modify.setActive(on))
+
   map.on('singleclick', (evt) => {
     const f = map.forEachFeatureAtPixel(evt.pixel, (feat) => feat, { layerFilter: (l) => l === poiLayer })
     store.select(f ? f.get('id') : null)
-    if (!f) {
+    const t = f ? null : map.forEachFeatureAtPixel(evt.pixel, (feat) => feat, { layerFilter: (l) => l === trailLayer, hitTolerance: 4 })
+    if (t) store.selectedTrail = t.get('id')
+    if (!f && !t) {
       // 点击空白处：记录并复制经纬度，方便校准坐标
       const [lon, lat] = toLonLat(evt.coordinate)
       const text = `${lon.toFixed(6)}, ${lat.toFixed(6)}`
@@ -98,7 +191,8 @@ onMounted(() => {
   })
   map.on('pointermove', (evt) => {
     store.cursor = toLonLat(evt.coordinate)
-    map.getTargetElement().style.cursor = map.hasFeatureAtPixel(evt.pixel, { layerFilter: (l) => l === poiLayer }) ? 'pointer' : ''
+    const hit = map.hasFeatureAtPixel(evt.pixel, { layerFilter: (l) => l === poiLayer || l === trailLayer, hitTolerance: 4 })
+    map.getTargetElement().style.cursor = hit ? 'pointer' : ''
   })
 
   map.getViewport().addEventListener('pointerleave', () => (store.cursor = null))
@@ -114,6 +208,39 @@ watch(
     if (fc) poiSource.addFeatures(new GeoJSON().readFeatures(fc, { featureProjection: 'EPSG:3857' }))
   },
   { immediate: true }
+)
+
+watch(
+  () => store.trails,
+  (fc) => {
+    trailSource.clear()
+    if (fc) {
+      const feats = new GeoJSON().readFeatures(fc, { featureProjection: 'EPSG:3857' })
+      feats.forEach((f) => f.setId(f.get('id')))
+      trailSource.addFeatures(feats)
+    }
+  },
+  { immediate: true }
+)
+watch(() => [store.routesOn, store.selectedTrail, store.trailEditing], () => trailLayer.changed())
+watch(
+  () => [store.routesOn, store.slopeColoring, store.routeResults],
+  () => {
+    slopeLayer.setVisible(store.routesOn && store.slopeColoring)
+    buildSlopeFeatures()
+  },
+  { immediate: true }
+)
+watch(() => store.hoverPoint, buildHover)
+
+// 打开路径分析时把两条路线缩放到视野内，左侧留出分析面板的位置
+watch(
+  () => store.routesOn,
+  (on) => {
+    if (!on || !map || trailSource.isEmpty()) return
+    const panel = Math.min(470, map.getSize()[0] * 0.55)
+    map.getView().fit(trailSource.getExtent(), { padding: [60, 40, 60, panel], duration: 500, maxZoom: 18 })
+  }
 )
 
 onBeforeUnmount(() => map?.setTarget(undefined))

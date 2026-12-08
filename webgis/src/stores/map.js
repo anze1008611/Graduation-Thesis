@@ -1,5 +1,18 @@
 import { defineStore } from 'pinia'
 import { DATA_URL } from '../config'
+import { getDem } from '../terrain/demStore'
+import { analyzeRoute } from '../analysis/slope'
+
+const round6 = (v) => Math.round(v * 1e6) / 1e6
+
+function download(obj, filename) {
+  const blob = new Blob([JSON.stringify(obj, null, 2) + '\n'], { type: 'application/geo+json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
 
 export const useMapStore = defineStore('map', {
   state: () => ({
@@ -26,14 +39,69 @@ export const useMapStore = defineStore('map', {
     /** 本地 DEM 是否已加载（加载后属性面板显示高程） */
     demLoaded: false,
     /** 地形垂直夸张倍数 */
-    exaggeration: 1
+    exaggeration: 1,
+    /** 步道线（GeoJSON，顶层 routes 字段定义路线由哪些段组成） */
+    trails: null,
+    /** 是否显示路径分析（两条路线、剖面图） */
+    routesOn: false,
+    /** 路线按坡度分级着色 */
+    slopeColoring: false,
+    /** 是否处于步道编辑模式（可拖动折点） */
+    trailEditing: false,
+    /** 当前选中的步道段 id */
+    selectedTrail: null,
+    /** 剖面图上鼠标所指的位置 { lon, lat, h, route }，二三维显示标记 */
+    hoverPoint: null
   }),
   getters: {
     selectedFeature(state) {
       return state.poi?.features.find((f) => f.properties.id === state.selectedId) ?? null
+    },
+    /**
+     * 两条路线的坡度分析结果。高程用 DEM 椭球高减大地水准面差距，近似为海拔。
+     * 路线的 segments 里写 "-id" 表示该段反向通行。
+     */
+    routeResults(state) {
+      const dem = state.demLoaded && getDem()
+      if (!dem || !state.trails) return []
+      const N = dem.meta.geoid_N_m?.mean ?? 0
+      const heightAt = (lon, lat) => dem.sample(lon, lat) - N
+      const byId = new Map(state.trails.features.map((f) => [f.properties.id, f]))
+      return (state.trails.routes || []).map((route) => {
+        const segments = route.segments
+          .map((ref) => {
+            const reverse = ref.startsWith('-')
+            const f = byId.get(reverse ? ref.slice(1) : ref)
+            if (!f) return null
+            const coords = f.geometry.coordinates
+            return { ...f.properties, coords: reverse ? [...coords].reverse() : coords }
+          })
+          .filter(Boolean)
+        return { ...route, ...analyzeRoute(segments, heightAt) }
+      })
     }
   },
   actions: {
+    async loadTrails() {
+      if (this.trails) return
+      const res = await fetch(DATA_URL.trails)
+      if (!res.ok) throw new Error(`加载步道数据失败：${res.status}`)
+      this.trails = await res.json()
+    },
+    /** 替换某段步道的折线坐标（编辑后写回） */
+    setTrailCoords(id, coords) {
+      this.trails = {
+        ...this.trails,
+        features: this.trails.features.map((f) =>
+          f.properties.id === id
+            ? { ...f, geometry: { type: 'LineString', coordinates: coords.map(([x, y]) => [round6(x), round6(y)]) } }
+            : f
+        )
+      }
+    },
+    exportTrails() {
+      download(this.trails, 'trails.geojson')
+    },
     async loadPoi() {
       if (this.poi) return
       const res = await fetch(DATA_URL.poi)
@@ -42,24 +110,18 @@ export const useMapStore = defineStore('map', {
     },
     /** 修改某个景点的经纬度（换成新对象，二三维视图都会刷新） */
     movePoi(id, lon, lat) {
-      const round = (v) => Math.round(v * 1e6) / 1e6
       this.poi = {
         ...this.poi,
         features: this.poi.features.map((f) =>
           f.properties.id === id
-            ? { ...f, geometry: { type: 'Point', coordinates: [round(lon), round(lat)] } }
+            ? { ...f, geometry: { type: 'Point', coordinates: [round6(lon), round6(lat)] } }
             : f
         )
       }
     },
     /** 把当前景点导出为 poi.geojson 文件下载 */
     exportPoi() {
-      const blob = new Blob([JSON.stringify(this.poi, null, 2) + '\n'], { type: 'application/geo+json' })
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
-      a.download = 'poi.geojson'
-      a.click()
-      URL.revokeObjectURL(a.href)
+      download(this.poi, 'poi.geojson')
     },
     select(id) {
       this.selectedId = id ?? null
