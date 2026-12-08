@@ -1,0 +1,9 @@
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body {
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  font-size: 14px;
+  color: #1f2933;
+  background: #e9edf1;
+}
+button { font: inherit; cursor: pointer; }

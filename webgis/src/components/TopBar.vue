@@ -1,0 +1,53 @@
+<script setup>
+import { useMapStore } from '../stores/map'
+import { BASEMAPS, USING_TDT } from '../layers/basemaps'
+
+const store = useMapStore()
+const modes = [
+  { key: '2d', label: '二维' },
+  { key: 'split', label: '分屏' },
+  { key: '3d', label: '三维' }
+]
+</script>
+
+<template>
+  <header class="topbar">
+    <h1>阳明公园二三维一体化 WebGIS</h1>
+    <div class="group">
+      <span class="tag">视图</span>
+      <button
+        v-for="m in modes"
+        :key="m.key"
+        :class="{ on: store.mode === m.key }"
+        @click="store.mode = m.key"
+      >{{ m.label }}</button>
+    </div>
+    <div class="group">
+      <span class="tag">底图</span>
+      <button
+        v-for="(cfg, key) in BASEMAPS"
+        :key="key"
+        :class="{ on: store.basemap === key }"
+        @click="store.basemap = key"
+      >{{ cfg.label }}</button>
+    </div>
+    <span v-if="!USING_TDT" class="hint" title="在 webgis/.env.local 中填写 VITE_TDT_KEY">未配置天地图 Key，暂用 OSM / Esri 底图</span>
+  </header>
+</template>
+
+<style scoped>
+.topbar {
+  display: flex; align-items: center; gap: 20px;
+  height: 48px; padding: 0 16px;
+  background: #1d3c34; color: #fff;
+}
+h1 { font-size: 17px; font-weight: 600; margin: 0 12px 0 0; letter-spacing: 1px; }
+.group { display: flex; align-items: center; gap: 4px; }
+.tag { opacity: .7; margin-right: 4px; }
+button {
+  border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff;
+  padding: 3px 12px; border-radius: 4px;
+}
+button.on { background: #fff; color: #1d3c34; border-color: #fff; }
+.hint { margin-left: auto; font-size: 12px; color: #ffd8a8; }
+</style>
