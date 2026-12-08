@@ -1,27 +1,71 @@
 {
   "type": "FeatureCollection",
   "name": "poi",
-  "crs_note": "WGS84 经纬度（EPSG:4326）。以下坐标均为示例占位，待寒假实地 GNSS 采集后替换。",
+  "crs_note": "WGS84 经纬度（EPSG:4326）。2026-12-08 据天地图影像人工标定，待寒假实地 GNSS 采集核对。",
   "features": [
     {
       "type": "Feature",
-      "properties": { "id": "entrance", "name": "公园入口", "type": "出入口", "desc": "示例要素，位置待实地采集。" },
-      "geometry": { "type": "Point", "coordinates": [114.9380, 24.4420] }
+      "properties": {
+        "id": "entrance",
+        "name": "公园入口",
+        "type": "出入口",
+        "desc": "位置据天地图影像标定，待实地核对。"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.936563,
+          24.442019
+        ]
+      }
     },
     {
       "type": "Feature",
-      "properties": { "id": "stairs", "name": "天梯", "type": "步道", "desc": "直上山顶的台阶步道，级数与尺寸待实地核对。" },
-      "geometry": { "type": "Point", "coordinates": [114.9395, 24.4428] }
+      "properties": {
+        "id": "stairs",
+        "name": "天梯",
+        "type": "步道",
+        "desc": "直上山顶的台阶步道，位置据天地图影像标定；级数与尺寸待实地核对。"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.938857,
+          24.444363
+        ]
+      }
     },
     {
       "type": "Feature",
-      "properties": { "id": "museum", "name": "阳明博物馆", "type": "场馆", "desc": "示例要素，位置待实地采集。" },
-      "geometry": { "type": "Point", "coordinates": [114.9408, 24.4436] }
+      "properties": {
+        "id": "museum",
+        "name": "阳明博物馆",
+        "type": "场馆",
+        "desc": "位置据天地图影像标定，待实地核对。"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.940907,
+          24.444284
+        ]
+      }
     },
     {
       "type": "Feature",
-      "properties": { "id": "summit", "name": "山顶观景台", "type": "观景点", "desc": "山顶海拔待实地核对。" },
-      "geometry": { "type": "Point", "coordinates": [114.9412, 24.4441] }
+      "properties": {
+        "id": "summit",
+        "name": "山顶观景台",
+        "type": "观景点",
+        "desc": "位置据天地图影像标定；山顶海拔待实地核对。"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.94193,
+          24.444745
+        ]
+      }
     }
   ]
 }
