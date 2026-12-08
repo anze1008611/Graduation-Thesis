@@ -39,6 +39,7 @@ Graduation-Thesis/
 ├── webgis/                     # 系统前端（Vue3 + OpenLayers + Cesium），说明见 webgis/README.md
 ├── data/                       # 数据处理脚本（DEM → 前端地形格网），说明见 data/README.md
 ├── 论文/                       # 毕业论文正文（Markdown 分章），说明见 论文/README.md
+├── 展示/                       # 单文件三维地形展示页：Windows 下双击“双击打开.bat”
 └── 开题报告/
     ├── 《面向智慧公园的二三维一体化WebGIS系统设计与实现——以和平县阳明公园为例》开题报告.docx   # 开题报告（Word 定稿）
     ├── 开题报告.md                                            # 开题报告 Markdown 版，便于查看和修改
