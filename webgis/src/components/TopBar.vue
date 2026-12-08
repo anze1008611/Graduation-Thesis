@@ -3,6 +3,7 @@ import { useMapStore } from '../stores/map'
 import { BASEMAPS, USING_TDT } from '../layers/basemaps'
 
 const store = useMapStore()
+const emit = defineEmits(['reset'])
 const modes = [
   { key: '2d', label: '二维' },
   { key: 'split', label: '分屏' },
@@ -30,6 +31,18 @@ const modes = [
         :class="{ on: store.basemap === key }"
         @click="store.basemap = key"
       >{{ cfg.label }}</button>
+    </div>
+    <div class="group">
+      <button title="回到公园中心，正北朝上、垂直俯视" @click="emit('reset')">复位</button>
+    </div>
+    <div class="group">
+      <span class="tag">点位</span>
+      <button
+        :class="{ on: store.editing }"
+        title="开启后可在二维地图上拖动景点到正确位置"
+        @click="store.editing = !store.editing"
+      >{{ store.editing ? '完成编辑' : '编辑点位' }}</button>
+      <button title="下载 poi.geojson，替换 webgis/public/data/poi.geojson" @click="store.exportPoi()">导出</button>
     </div>
     <span v-if="store.tileErrors >= 8" class="hint warn">底图加载失败：天地图会拒绝境外 IP，请关闭代理或让 tianditu.gov.cn 走直连</span>
     <span v-else-if="!USING_TDT" class="hint" title="在 webgis/.env.local 中填写 VITE_TDT_KEY">未配置天地图 Key，暂用 OSM / Esri 底图</span>

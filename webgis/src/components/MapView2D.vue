@@ -7,6 +7,7 @@ import VectorLayer from 'ol/layer/Vector'
 import VectorSource from 'ol/source/Vector'
 import XYZ from 'ol/source/XYZ'
 import GeoJSON from 'ol/format/GeoJSON'
+import Translate from 'ol/interaction/Translate'
 import { fromLonLat, toLonLat } from 'ol/proj'
 import { defaults as defaultControls, ScaleLine } from 'ol/control'
 import { Style, Circle, Fill, Stroke, Text } from 'ol/style'
@@ -47,7 +48,7 @@ function poiStyle(feature) {
     image: new Circle({
       radius: selected ? 9 : 6,
       fill: new Fill({ color: selected ? '#e8590c' : '#1971c2' }),
-      stroke: new Stroke({ color: '#fff', width: 2 })
+      stroke: new Stroke({ color: store.editing ? '#fcc419' : '#fff', width: store.editing ? 3 : 2 })
     }),
     text: new Text({
       text: feature.get('name'),
@@ -71,9 +72,29 @@ onMounted(() => {
   })
   buildBasemap(store.basemap)
 
+  // 编辑模式：直接拖动景点，松手后写回数据，三维随之更新
+  const translate = new Translate({ layers: [poiLayer] })
+  translate.setActive(store.editing)
+  translate.on('translateend', (evt) => {
+    evt.features.forEach((f) => {
+      const [lon, lat] = toLonLat(f.getGeometry().getCoordinates())
+      store.movePoi(f.get('id'), lon, lat)
+      store.select(f.get('id'))
+    })
+  })
+  map.addInteraction(translate)
+  watch(() => store.editing, (on) => translate.setActive(on))
+
   map.on('singleclick', (evt) => {
     const f = map.forEachFeatureAtPixel(evt.pixel, (feat) => feat, { layerFilter: (l) => l === poiLayer })
     store.select(f ? f.get('id') : null)
+    if (!f) {
+      // 点击空白处：记录并复制经纬度，方便校准坐标
+      const [lon, lat] = toLonLat(evt.coordinate)
+      const text = `${lon.toFixed(6)}, ${lat.toFixed(6)}`
+      store.picked = text
+      navigator.clipboard?.writeText(text).catch(() => {})
+    }
   })
   map.on('pointermove', (evt) => {
     store.cursor = toLonLat(evt.coordinate)
@@ -85,7 +106,7 @@ onMounted(() => {
 })
 
 watch(() => store.basemap, (key) => map && buildBasemap(key))
-watch(() => store.selectedId, () => poiLayer.changed())
+watch(() => [store.selectedId, store.editing], () => poiLayer.changed())
 watch(
   () => store.poi,
   (fc) => {

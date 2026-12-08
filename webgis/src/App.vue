@@ -6,6 +6,9 @@ import SceneView3D from './components/SceneView3D.vue'
 import InfoPanel from './components/InfoPanel.vue'
 import { useMapStore } from './stores/map'
 import { setupViewSync } from './sync/viewSync'
+import * as Cesium from 'cesium'
+import { fromLonLat } from 'ol/proj'
+import { PARK } from './config'
 
 const store = useMapStore()
 store.loadPoi().catch((err) => console.error(err))
@@ -25,6 +28,20 @@ function tryInitSync() {
     getActive: () => store.active,
     onState: (s) => (store.viewState = s)
   })
+  sync.push2Dto3D()
+}
+
+// 复位：二维回到公园中心、正北朝上；三维改为垂直俯视，再由二维带动对齐
+function reset() {
+  if (!map || !viewer || !sync) return
+  store.active = '2d'
+  viewer.camera.setView({
+    orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO, roll: 0 }
+  })
+  const view = map.getView()
+  view.setRotation(0)
+  view.setCenter(fromLonLat(PARK.center))
+  view.setZoom(PARK.zoom)
   sync.push2Dto3D()
 }
 
@@ -56,7 +73,7 @@ onBeforeUnmount(() => sync?.destroy())
 
 <template>
   <div class="app">
-    <TopBar />
+    <TopBar @reset="reset" />
     <main :class="['views', `mode-${store.mode}`]">
       <section
         v-show="store.mode !== '3d'"
@@ -80,6 +97,7 @@ onBeforeUnmount(() => sync?.destroy())
     </main>
     <footer class="status">
       <span>{{ status }}</span>
+      <span v-if="store.picked">已复制坐标 {{ store.picked }}</span>
       <span v-if="store.cursor" class="cursor">鼠标 {{ store.cursor[0].toFixed(6) }}, {{ store.cursor[1].toFixed(6) }}</span>
     </footer>
   </div>

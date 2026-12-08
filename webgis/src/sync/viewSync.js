@@ -24,8 +24,6 @@ export function setupViewSync({ map, viewer, getActive, onState }) {
   const view = map.getView()
   const scene = viewer.scene
   const camera = viewer.camera
-  let frame2D = 0
-  let frame3D = 0
 
   function canvasHeight() {
     return scene.canvas.clientHeight || scene.canvas.height || 1
@@ -67,34 +65,45 @@ export function setupViewSync({ map, viewer, getActive, onState }) {
     onState?.({ lon, lat, distance, heading: camera.heading, pitch: camera.pitch, source: '3d' })
   }
 
-  // 二维视图变化：合并到下一帧执行一次
-  const on2DChange = () => {
-    if (getActive() !== '2d' || frame2D) return
-    frame2D = requestAnimationFrame(() => {
-      frame2D = 0
-      push2Dto3D()
-    })
-  }
-  const keys = view.on(['change:center', 'change:resolution', 'change:rotation'], on2DChange)
+  // ---- 二维 → 三维 ----
+  // 二维变化时只做标记，在 Cesium 每帧渲染之前（preRender）统一更新相机，
+  // 这样三维画面总是用当帧最新的二维状态绘制，不会慢一帧。
+  let dirty2D = false
+  const keys = view.on(['change:center', 'change:resolution', 'change:rotation'], () => {
+    if (getActive() !== '2d') return
+    dirty2D = true
+    scene.requestRender()
+  })
+  const removePreRender = scene.preRender.addEventListener(() => {
+    if (!dirty2D) return
+    dirty2D = false
+    push2Dto3D()
+  })
 
-  // 三维相机变化
-  camera.percentageChanged = 0.001
-  const remove3DListener = camera.changed.addEventListener(() => {
-    if (getActive() !== '3d' || frame3D) return
-    frame3D = requestAnimationFrame(() => {
-      frame3D = 0
-      push3Dto2D()
-    })
+  // ---- 三维 → 二维 ----
+  // 每帧渲染之后（postRender，此时惯性滑动等已经作用到相机上）比较相机姿态，
+  // 只要有任何变化就立即更新二维并同步重绘，避免阈值造成的“一顿一顿”。
+  let last = null
+  const removePostRender = scene.postRender.addEventListener(() => {
+    if (getActive() !== '3d') {
+      last = null
+      return
+    }
+    const p = camera.positionWC
+    const sig = [p.x, p.y, p.z, camera.heading, camera.pitch, scene.canvas.clientHeight]
+    if (last && sig.every((v, i) => Math.abs(v - last[i]) < 1e-6)) return
+    last = sig
+    push3Dto2D()
+    map.renderSync()
   })
 
   return {
     push2Dto3D,
     push3Dto2D,
     destroy() {
-      cancelAnimationFrame(frame2D)
-      cancelAnimationFrame(frame3D)
       ;[].concat(keys).forEach((k) => view.un(k.type, k.listener))
-      remove3DListener()
+      removePreRender()
+      removePostRender()
     }
   }
 }

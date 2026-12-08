@@ -102,6 +102,10 @@ onMounted(async () => {
     terrainProvider: new Cesium.EllipsoidTerrainProvider()
   })
   viewer.scene.globe.depthTestAgainstTerrain = true
+  // 按屏幕实际像素渲染（高分屏不发虚），并让瓦片级别与二维 OpenLayers 接近，
+  // 否则三维会用低一级的影像和注记，看起来比二维模糊、文字位置也不一致。
+  viewer.useBrowserRecommendedResolution = false
+  viewer.scene.globe.maximumScreenSpaceError = 1.5
   buildBasemap(store.basemap)
 
   // 初始视角：研究区中心正上方

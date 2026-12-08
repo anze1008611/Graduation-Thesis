@@ -18,7 +18,11 @@ export const useMapStore = defineStore('map', {
     /** 鼠标在二维地图上的经纬度，用于读取坐标 */
     cursor: null,
     /** 底图瓦片加载失败次数（用于提示网络/代理问题） */
-    tileErrors: 0
+    tileErrors: 0,
+    /** 最近一次在二维空白处点击的经纬度（已复制到剪贴板） */
+    picked: null,
+    /** 是否处于点位编辑模式（可拖动景点） */
+    editing: false
   }),
   getters: {
     selectedFeature(state) {
@@ -31,6 +35,27 @@ export const useMapStore = defineStore('map', {
       const res = await fetch(DATA_URL.poi)
       if (!res.ok) throw new Error(`加载景点数据失败：${res.status}`)
       this.poi = await res.json()
+    },
+    /** 修改某个景点的经纬度（换成新对象，二三维视图都会刷新） */
+    movePoi(id, lon, lat) {
+      const round = (v) => Math.round(v * 1e6) / 1e6
+      this.poi = {
+        ...this.poi,
+        features: this.poi.features.map((f) =>
+          f.properties.id === id
+            ? { ...f, geometry: { type: 'Point', coordinates: [round(lon), round(lat)] } }
+            : f
+        )
+      }
+    },
+    /** 把当前景点导出为 poi.geojson 文件下载 */
+    exportPoi() {
+      const blob = new Blob([JSON.stringify(this.poi, null, 2) + '\n'], { type: 'application/geo+json' })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = 'poi.geojson'
+      a.click()
+      URL.revokeObjectURL(a.href)
     },
     select(id) {
       this.selectedId = id ?? null
