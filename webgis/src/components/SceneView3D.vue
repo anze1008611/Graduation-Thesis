@@ -3,9 +3,12 @@ import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import * as Cesium from 'cesium'
 import { useMapStore } from '../stores/map'
 import { BASEMAPS } from '../layers/basemaps'
-import { PARK, CESIUM_ION_TOKEN, TERRAIN_URL } from '../config'
+import { PARK, CESIUM_ION_TOKEN, TERRAIN_URL, DATA_URL } from '../config'
+import { loadDemGrid } from '../terrain/demGrid'
+import { createDemTerrainProvider } from '../terrain/demTerrainProvider'
+import { setDem } from '../terrain/demStore'
 
-const emit = defineEmits(['ready'])
+const emit = defineEmits(['ready', 'terrain-ready'])
 const store = useMapStore()
 const el = ref(null)
 let viewer
@@ -31,12 +34,21 @@ function buildBasemap(key) {
 }
 
 async function createTerrain() {
-  // 优先级：自建地形服务 > Cesium ion 全球地形 > 无地形（椭球面）
+  // 优先级：自建地形服务 > Cesium ion 全球地形 > 本地 DEM 格网 > 无地形（椭球面）
+  // 本地 DEM 总会尝试加载，用于属性面板查询高程
+  try {
+    const grid = await loadDemGrid(DATA_URL.terrain)
+    setDem(grid)
+    store.demLoaded = true
+    if (!TERRAIN_URL && !CESIUM_ION_TOKEN) return createDemTerrainProvider(grid)
+  } catch (err) {
+    console.warn('本地 DEM 加载失败：', err)
+  }
   try {
     if (TERRAIN_URL) return await Cesium.CesiumTerrainProvider.fromUrl(TERRAIN_URL)
     if (CESIUM_ION_TOKEN) return await Cesium.createWorldTerrainAsync()
   } catch (err) {
-    console.warn('地形加载失败，改用椭球面：', err)
+    console.warn('地形服务加载失败，改用椭球面：', err)
   }
   return new Cesium.EllipsoidTerrainProvider()
 }
@@ -108,9 +120,10 @@ onMounted(async () => {
   viewer.scene.globe.maximumScreenSpaceError = 1.5
   buildBasemap(store.basemap)
 
-  // 初始视角：研究区中心正上方
+  // 初始视角：研究区中心上方，带一定俯仰角以显示地形起伏（随后由二维同步校正中心与距离）
   viewer.camera.setView({
-    destination: Cesium.Cartesian3.fromDegrees(PARK.center[0], PARK.center[1], 2500)
+    destination: Cesium.Cartesian3.fromDegrees(PARK.center[0], PARK.center[1], 2500),
+    orientation: { heading: 0, pitch: Cesium.Math.toRadians(PARK.pitch), roll: 0 }
   })
 
   viewer.screenSpaceEventHandler.setInputAction((click) => {
@@ -124,7 +137,15 @@ onMounted(async () => {
 
   // 地形异步加载，不阻塞首屏
   viewer.terrainProvider = await createTerrain()
+  emit('terrain-ready')
 })
+
+watch(
+  () => store.exaggeration,
+  (k) => {
+    if (viewer) viewer.scene.verticalExaggeration = k
+  }
+)
 
 watch(() => store.basemap, (key) => viewer && buildBasemap(key))
 watch(() => store.selectedId, (id) => viewer && highlight(id))

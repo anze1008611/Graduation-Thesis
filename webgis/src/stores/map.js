@@ -22,7 +22,11 @@ export const useMapStore = defineStore('map', {
     /** 最近一次在二维空白处点击的经纬度（已复制到剪贴板） */
     picked: null,
     /** 是否处于点位编辑模式（可拖动景点） */
-    editing: false
+    editing: false,
+    /** 本地 DEM 是否已加载（加载后属性面板显示高程） */
+    demLoaded: false,
+    /** 地形垂直夸张倍数 */
+    exaggeration: 1
   }),
   getters: {
     selectedFeature(state) {

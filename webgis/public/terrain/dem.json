@@ -1,0 +1,21 @@
+{
+  "source": "Copernicus DEM GLO-30，EGM2008 正常高 + EGM2008 大地水准面差距 → WGS84 椭球高",
+  "credit": "Copernicus DEM © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
+  "west": 114.85902777777778,
+  "east": 114.99986111111112,
+  "south": 24.36347222222222,
+  "north": 24.52347222222222,
+  "cols": 507,
+  "rows": 576,
+  "encoding": "uint16 little-endian, row-major from north; height_m = value / 10 - offset",
+  "offset": 100.0,
+  "geoid_N_m": {
+    "min": -3.327,
+    "max": -2.8,
+    "mean": -3.076
+  },
+  "height_m": {
+    "min": 112.5,
+    "max": 811.3
+  }
+}

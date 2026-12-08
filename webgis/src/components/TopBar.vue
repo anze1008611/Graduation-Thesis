@@ -13,7 +13,7 @@ const modes = [
 
 <template>
   <header class="topbar">
-    <h1>阳明公园二三维一体化 WebGIS</h1>
+    <h1>阳明公园 WebGIS</h1>
     <div class="group">
       <span class="tag">视图</span>
       <button
@@ -33,7 +33,17 @@ const modes = [
       >{{ cfg.label }}</button>
     </div>
     <div class="group">
-      <button title="回到公园中心，正北朝上、垂直俯视" @click="emit('reset')">复位</button>
+      <button title="回到公园中心，正北朝上" @click="emit('reset')">复位</button>
+    </div>
+    <div class="group">
+      <span class="tag">地形</span>
+      <button
+        v-for="k in [1, 2, 3]"
+        :key="k"
+        :class="{ on: store.exaggeration === k }"
+        :title="k === 1 ? '真实比例' : `高程放大 ${k} 倍`"
+        @click="store.exaggeration = k"
+      >×{{ k }}</button>
     </div>
     <div class="group">
       <span class="tag">点位</span>
@@ -51,18 +61,18 @@ const modes = [
 
 <style scoped>
 .topbar {
-  display: flex; align-items: center; gap: 20px;
-  height: 48px; padding: 0 16px;
+  display: flex; align-items: center; gap: 14px;
+  height: 48px; padding: 0 14px; white-space: nowrap; overflow: hidden;
   background: #1d3c34; color: #fff;
 }
-h1 { font-size: 17px; font-weight: 600; margin: 0 12px 0 0; letter-spacing: 1px; }
+h1 { font-size: 16px; font-weight: 600; margin: 0 6px 0 0; letter-spacing: 1px; }
 .group { display: flex; align-items: center; gap: 4px; }
 .tag { opacity: .7; margin-right: 4px; }
 button {
   border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff;
-  padding: 3px 12px; border-radius: 4px;
+  padding: 3px 10px; border-radius: 4px;
 }
 button.on { background: #fff; color: #1d3c34; border-color: #fff; }
-.hint { margin-left: auto; font-size: 12px; color: #ffd8a8; }
+.hint { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #ffd8a8; }
 .hint.warn { color: #ffc9c9; font-weight: 600; }
 </style>

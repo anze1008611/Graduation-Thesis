@@ -9,6 +9,7 @@ import { setupViewSync } from './sync/viewSync'
 import * as Cesium from 'cesium'
 import { fromLonLat } from 'ol/proj'
 import { PARK } from './config'
+import { getDem } from './terrain/demStore'
 
 const store = useMapStore()
 store.loadPoi().catch((err) => console.error(err))
@@ -19,6 +20,8 @@ let sync = null
 
 function onMapReady(m) { map = m; tryInitSync() }
 function onViewerReady(v) { viewer = v; tryInitSync() }
+// 地形加载完成后按地表高度重新对齐一次
+function onTerrainReady() { if (sync && store.active === '2d') sync.push2Dto3D() }
 
 function tryInitSync() {
   if (!map || !viewer || sync) return
@@ -26,17 +29,18 @@ function tryInitSync() {
     map,
     viewer,
     getActive: () => store.active,
-    onState: (s) => (store.viewState = s)
+    onState: (s) => (store.viewState = s),
+    groundHeight: (lon, lat) => getDem()?.sample(lon, lat)
   })
   sync.push2Dto3D()
 }
 
-// 复位：二维回到公园中心、正北朝上；三维改为垂直俯视，再由二维带动对齐
+// 复位：二维回到公园中心、正北朝上；三维恢复默认俯仰角，再由二维带动对齐
 function reset() {
   if (!map || !viewer || !sync) return
   store.active = '2d'
   viewer.camera.setView({
-    orientation: { heading: 0, pitch: -Cesium.Math.PI_OVER_TWO, roll: 0 }
+    orientation: { heading: 0, pitch: Cesium.Math.toRadians(PARK.pitch), roll: 0 }
   })
   const view = map.getView()
   view.setRotation(0)
@@ -49,6 +53,12 @@ function reset() {
 function activate(which) { store.active = which }
 
 // 切换显示模式后容器尺寸变化，需要通知两个引擎重新计算画布大小，再按主导方对齐一次
+// 改变地形夸张倍数后，相机按新的地表高度重新对齐
+watch(
+  () => store.exaggeration,
+  () => sync && (store.active === '3d' ? sync.push3Dto2D() : sync.push2Dto3D())
+)
+
 watch(
   () => store.mode,
   async (mode) => {
@@ -90,7 +100,7 @@ onBeforeUnmount(() => sync?.destroy())
         @pointerdown.capture="activate('3d')"
         @wheel.capture.passive="activate('3d')"
       >
-        <SceneView3D @ready="onViewerReady" />
+        <SceneView3D @ready="onViewerReady" @terrain-ready="onTerrainReady" />
         <span class="pane-label">三维 Cesium</span>
       </section>
       <InfoPanel />

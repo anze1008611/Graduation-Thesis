@@ -18,9 +18,10 @@ import {
  * @param {Cesium.Viewer} opts.viewer              Cesium Viewer
  * @param {() => '2d'|'3d'} opts.getActive         当前由哪个视图主导
  * @param {(state: object) => void} [opts.onState] 每次同步后回调视图状态（中心、高度等）
+ * @param {(lon: number, lat: number) => number|undefined} [opts.groundHeight] 查询地表椭球高（米）
  * @returns {{ push2Dto3D: Function, push3Dto2D: Function, destroy: Function }}
  */
-export function setupViewSync({ map, viewer, getActive, onState }) {
+export function setupViewSync({ map, viewer, getActive, onState, groundHeight }) {
   const view = map.getView()
   const scene = viewer.scene
   const camera = viewer.camera
@@ -40,7 +41,9 @@ export function setupViewSync({ map, viewer, getActive, onState }) {
     const heading = rotationToHeading(view.getRotation())
     const pitch = Number.isFinite(camera.pitch) ? camera.pitch : -Cesium.Math.PI_OVER_TWO
     // 有地形时把视点放在地表上，否则山顶附近会出现几百米的高度偏差
-    const ground = scene.globe.getHeight(Cesium.Cartographic.fromDegrees(lon, lat)) ?? 0
+    // 优先用 DEM 直接查询（不依赖瓦片是否已加载），再乘以地形夸张倍数
+    const h = groundHeight?.(lon, lat) ?? scene.globe.getHeight(Cesium.Cartographic.fromDegrees(lon, lat)) ?? 0
+    const ground = h * (scene.verticalExaggeration ?? 1)
     const target = Cesium.Cartesian3.fromDegrees(lon, lat, ground)
     camera.lookAt(target, new Cesium.HeadingPitchRange(heading, pitch, distance))
     camera.lookAtTransform(Cesium.Matrix4.IDENTITY)
