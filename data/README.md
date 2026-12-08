@@ -21,5 +21,11 @@ python data/scripts/make_terrain_grid.py
 - Copernicus DEM 是 DSM（数字表面模型），高程包含树冠和建筑。山顶林地处比实际地面高约 10–20 m，
   论文中做地形精度对比时要说明。
 
+## 步道线
+
+`webgis/public/data/trails.geojson` 是天梯和主要步道的线数据（WGS84），2026-12-08 据卫星影像描绘的初稿，
+坐标顺序为上山方向，顶层 `routes` 定义“天梯直上”“缓坡步道”两条对比路线。可在系统里用“编辑步道”修改后导出替换；
+寒假实地采集 GNSS 轨迹后，用轨迹替换对应段的坐标（保持 `id` 不变，路线定义就不用改）。
+
 数据许可：Copernicus DEM © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018
 provided under COPERNICUS by the European Union and ESA; all rights reserved.

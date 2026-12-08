@@ -7,6 +7,7 @@ import { PARK, CESIUM_ION_TOKEN, TERRAIN_URL, DATA_URL } from '../config'
 import { loadDemGrid } from '../terrain/demGrid'
 import { createDemTerrainProvider } from '../terrain/demTerrainProvider'
 import { setDem } from '../terrain/demStore'
+import { gradeClass, gradeChunks } from '../analysis/slope'
 
 const emit = defineEmits(['ready', 'terrain-ready'])
 const store = useMapStore()
@@ -88,6 +89,76 @@ function renderPoi(fc) {
   highlight(store.selectedId)
 }
 
+// ---------- 步道与路径分析 ----------
+// 步道、坡度分段、悬停标记各用一个数据源，便于整体重建
+const trailDs = new Cesium.CustomDataSource('trails')
+const slopeDs = new Cesium.CustomDataSource('slope')
+const hoverDs = new Cesium.CustomDataSource('hover')
+
+function routeColorOf(id) {
+  const r = store.trails?.routes?.find((x) => x.segments.some((s) => s.replace(/^-/, '') === id))
+  return r?.color
+}
+
+function renderTrails() {
+  trailDs.entities.removeAll()
+  const fc = store.trails
+  if (!fc) return
+  for (const f of fc.features) {
+    const id = f.properties.id
+    const selected = id === store.selectedTrail
+    const routeColor = store.routesOn && routeColorOf(id)
+    const color = Cesium.Color.fromCssColorString(routeColor || '#a0522d')
+    trailDs.entities.add({
+      id: `trail:${id}`,
+      polyline: {
+        positions: Cesium.Cartesian3.fromDegreesArray(f.geometry.coordinates.flat()),
+        width: store.routesOn ? (selected ? 9 : 6) : selected ? 6 : 4,
+        clampToGround: true,
+        material: store.routesOn && !routeColor
+          ? new Cesium.PolylineDashMaterialProperty({ color, dashLength: 12 })
+          : new Cesium.PolylineOutlineMaterialProperty({ color, outlineColor: Cesium.Color.WHITE, outlineWidth: 1.5 })
+      },
+      properties: { trailId: id }
+    })
+  }
+}
+
+function renderSlope() {
+  slopeDs.entities.removeAll()
+  if (!store.routesOn || !store.slopeColoring) return
+  for (const r of store.routeResults) {
+    for (const c of gradeChunks(r.profile)) {
+      slopeDs.entities.add({
+        polyline: {
+          positions: Cesium.Cartesian3.fromDegreesArray(r.profile.slice(c.i, c.j + 1).flatMap((p) => [p.lon, p.lat])),
+          width: 7,
+          clampToGround: true,
+          zIndex: 1,
+          material: Cesium.Color.fromCssColorString(gradeClass(c.grade).color)
+        }
+      })
+    }
+  }
+}
+
+function renderHover() {
+  hoverDs.entities.removeAll()
+  for (const p of store.hoverPoint || []) {
+    hoverDs.entities.add({
+      position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat),
+      point: {
+        pixelSize: 14,
+        color: Cesium.Color.fromCssColorString(p.color),
+        outlineColor: Cesium.Color.WHITE,
+        outlineWidth: 3,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      }
+    })
+  }
+}
+
 function highlight(selectedId) {
   entityById.forEach((entity, id) => {
     const on = id === selectedId
@@ -130,9 +201,14 @@ onMounted(async () => {
     const picked = viewer.scene.pick(click.position)
     const id = picked?.id?.properties?.poiId?.getValue()
     store.select(id ?? null)
+    const trailId = picked?.id?.properties?.trailId?.getValue()
+    if (trailId) store.selectedTrail = trailId
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
 
   renderPoi(store.poi)
+  await Promise.all([trailDs, slopeDs, hoverDs].map((ds) => viewer.dataSources.add(ds)))
+  renderTrails()
+  renderSlope()
   emit('ready', viewer)
 
   // 地形异步加载，不阻塞首屏
@@ -150,6 +226,9 @@ watch(
 watch(() => store.basemap, (key) => viewer && buildBasemap(key))
 watch(() => store.selectedId, (id) => viewer && highlight(id))
 watch(() => store.poi, (fc) => viewer && renderPoi(fc))
+watch(() => [store.trails, store.routesOn, store.selectedTrail], () => viewer && renderTrails())
+watch(() => [store.routesOn, store.slopeColoring, store.routeResults], () => viewer && renderSlope())
+watch(() => store.hoverPoint, () => viewer && renderHover())
 
 onBeforeUnmount(() => viewer?.destroy())
 

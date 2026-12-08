@@ -54,6 +54,23 @@ const modes = [
       >{{ store.editing ? '完成编辑' : '编辑点位' }}</button>
       <button title="下载 poi.geojson，替换 webgis/public/data/poi.geojson" @click="store.exportPoi()">导出</button>
     </div>
+    <div class="group">
+      <span class="tag">分析</span>
+      <button
+        :class="{ on: store.routesOn }"
+        title="对比“天梯直上”和“缓坡步道”两条路线的长度、高差、坡度，显示高程剖面"
+        @click="store.routesOn = !store.routesOn"
+      >路径对比</button>
+    </div>
+    <div class="group">
+      <span class="tag">步道</span>
+      <button
+        :class="{ on: store.trailEditing }"
+        title="开启后可在二维地图上拖动步道折点；在线上拖动新增折点，Alt+单击删除折点"
+        @click="store.trailEditing = !store.trailEditing"
+      >{{ store.trailEditing ? '完成编辑' : '编辑步道' }}</button>
+      <button title="下载 trails.geojson，替换 webgis/public/data/trails.geojson" @click="store.exportTrails()">导出</button>
+    </div>
     <span v-if="store.tileErrors >= 8" class="hint warn">底图加载失败：天地图会拒绝境外 IP，请关闭代理或让 tianditu.gov.cn 走直连</span>
     <span v-else-if="!USING_TDT" class="hint" title="在 webgis/.env.local 中填写 VITE_TDT_KEY">未配置天地图 Key，暂用 OSM / Esri 底图</span>
   </header>
