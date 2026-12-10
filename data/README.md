@@ -4,7 +4,8 @@
 data/
 ├── raw/        # 原始下载数据（体积大，不提交到仓库，脚本会自动下载）
 └── scripts/
-    └── make_terrain_grid.py   # Copernicus DEM → 前端地形格网 webgis/public/terrain/
+    ├── make_terrain_grid.py   # Copernicus DEM → 前端地形格网 webgis/public/terrain/
+    └── make_park_map.py       # 阳明公园平面图 → 论文/图/阳明公园平面图.png / .svg
 ```
 
 ## 地形格网
@@ -20,6 +21,18 @@ python data/scripts/make_terrain_grid.py
 - 输出：`webgis/public/terrain/dem.bin`（约 570 KB）和 `dem.json`（范围、行列数、编码）。
 - Copernicus DEM 是 DSM（数字表面模型），高程包含树冠和建筑。山顶林地处比实际地面高约 10–20 m，
   论文中做地形精度对比时要说明。
+
+## 公园平面图
+
+```bash
+pip install matplotlib numpy
+python data/scripts/make_park_map.py
+```
+
+输出 `论文/图/阳明公园平面图.png`（300 dpi，插入 Word 用）和 `.svg`（文字可编辑，可在 Inkscape / Illustrator 里微调）。
+底图为 DEM 晕渲 + 分层设色 + 等高线（等高距 10 m，计曲线 50 m），叠加步道（按台阶、车道、林间步道、广场、街道分样式）、
+景点、DSM 最高点，以及经纬网、指北针、比例尺、图例和资料说明。图中不放标题，图题“图 x-x 阳明公园平面图”在 Word 里加在图下方。
+数据全部取自 `webgis/public/`，步道或景点更新后重新运行即可；制图范围、等高距在脚本开头修改。
 
 ## 步道线
 
